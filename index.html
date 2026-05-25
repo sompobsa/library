@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Silent Library</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Montserrat:wght@200;300&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --cream: #f5f0e8;
+    --warm-white: #faf7f2;
+    --charcoal: #1a1a18;
+    --gold: #c9a84c;
+    --gold-dim: #a07830;
+    --mist: rgba(245,240,232,0.06);
+    --panel-bg: rgba(26,26,24,0.92);
+  }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--charcoal);
+    font-family: 'Cormorant Garamond', serif;
+    color: var(--cream);
+    cursor: none;
+  }
+
+  #canvas-container {
+    position: fixed; inset: 0;
+  }
+
+  /* Custom cursor */
+  #cursor {
+    position: fixed; pointer-events: none; z-index: 9999;
+    width: 8px; height: 8px;
+    background: var(--gold);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: transform 0.1s ease, width 0.2s, height 0.2s;
+    mix-blend-mode: difference;
+  }
+  #cursor.active { width: 24px; height: 24px; opacity: 0.5; }
+
+  /* HUD */
+  #hud {
+    position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
+    z-index: 100;
+    display: flex; gap: 32px; align-items: center;
+    background: rgba(26,26,24,0.7);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(201,168,76,0.2);
+    border-radius: 2px;
+    padding: 12px 28px;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 10px; font-weight: 200;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: rgba(245,240,232,0.6);
+  }
+  .hud-key {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 20px; height: 20px;
+    border: 1px solid rgba(201,168,76,0.4);
+    border-radius: 2px;
+    color: var(--gold);
+    font-size: 9px; margin-right: 5px;
+  }
+  .hud-item { display: flex; align-items: center; gap: 4px; }
+
+  /* Title */
+  #title-screen {
+    position: fixed; inset: 0; z-index: 200;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: var(--charcoal);
+    transition: opacity 1.2s ease;
+  }
+  #title-screen.fade-out { opacity: 0; pointer-events: none; }
+
+  .title-ornament {
+    font-size: 11px; letter-spacing: 0.5em;
+    font-family: 'Montserrat', sans-serif; font-weight: 200;
+    color: var(--gold); text-transform: uppercase;
+    margin-bottom: 24px;
+  }
+  .title-main {
+    font-size: clamp(48px, 8vw, 96px);
+    font-weight: 300; font-style: italic;
+    letter-spacing: 0.05em; line-height: 1;
+    color: var(--cream);
+    margin-bottom: 12px;
+  }
+  .title-sub {
+    font-size: 12px; letter-spacing: 0.4em;
+    font-family: 'Montserrat', sans-serif; font-weight: 200;
+    color: rgba(245,240,232,0.4); text-transform: uppercase;
+    margin-bottom: 64px;
+  }
+  .title-line {
+    width: 80px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    margin: 0 auto 64px;
+  }
+  #enter-btn {
+    font-family: 'Montserrat', sans-serif; font-weight: 200;
+    font-size: 10px; letter-spacing: 0.5em; text-transform: uppercase;
+    color: var(--cream);
+    background: transparent;
+    border: 1px solid rgba(201,168,76,0.5);
+    padding: 14px 36px;
+    cursor: none;
+    transition: all 0.4s ease;
+    position: relative; overflow: hidden;
+  }
+  #enter-btn::before {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(135deg, transparent 40%, rgba(201,168,76,0.1) 100%);
+    opacity: 0; transition: opacity 0.4s;
+  }
+  #enter-btn:hover { border-color: var(--gold); color: var(--gold); }
+  #enter-btn:hover::before { opacity: 1; }
+
+  /* Upload Panel */
+  #upload-panel {
+    position: fixed; top: 0; right: 0; bottom: 0;
+    width: 340px; z-index: 150;
+    background: var(--panel-bg);
+    backdrop-filter: blur(20px);
+    border-left: 1px solid rgba(201,168,76,0.15);
+    transform: translateX(100%);
+    transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    display: flex; flex-direction: column;
+    padding: 48px 36px;
+    overflow-y: auto;
+  }
+  #upload-panel.open { transform: translateX(0); }
+
+  .panel-header {
+    font-size: 11px; letter-spacing: 0.4em; text-transform: uppercase;
+    font-family: 'Montserrat', sans-serif; font-weight: 200;
+    color: var(--gold); margin-bottom: 8px;
+  }
+  .panel-title {
+    font-size: 28px; font-weight: 300; font-style: italic;
+    color: var(--cream); margin-bottom: 4px; line-height: 1.2;
+  }
+  .panel-divider {
+    width: 40px; height: 1px;
+    background: linear-gradient(90deg, var(--gold), transparent);
+    margin: 20px 0 28px;
+  }
+  .panel-label {
+    font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase;
+    font-family: 'Montserrat', sans-serif; font-weight: 200;
+    color: rgba(245,240,232,0.5); margin-bottom: 10px;
+  }
+
+  /* Drop Zone */
+  #drop-zone {
+    border: 1px dashed rgba(201,168,76,0.3);
+    border-radius: 2px;
+    padding: 32px 20px;
+    text-align: center; cursor: none;
+    transition: all 0.3s ease;
+    position: relative; margin-bottom: 24px;
+    min-height: 160px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+  }
+  #drop-zone.dragover {
+    border-color: var(--gold);
+    background: rgba(201,168,76,0.05);
+  }
+  #drop-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: none;
+  }
+  .drop-icon {
+    font-size: 32px; opacity: 0.4; line-height: 1;
+    font-style: normal;
+  }
+  .drop-text {
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    font-family: 'Montserrat', sans-serif; font-weight: 200;
+    color: rgba(245,240,232,0.5);
+  }
+  .drop-hint {
+    font-size: 10px; color: rgba(201,168,76,0.5);
+    font-family: 'Montserrat', sans-serif; font-weight: 200;
+    letter-spacing: 0.1em;
+  }
+
+  /* Image slots */
+  #image-slots {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 10px; margin-bottom: 24px;
+  }
+  .img-slot {
+    aspect-ratio: 1;
+    border: 1px solid rgba(201,168,76,0.15);
+    border-radius: 2px; overflow: hidden;
+    position: relative; cursor: none;
+    background: rgba(255,255,255,0.02);
+    transition: border-color 0.3s;
+  }
+  .img-slot:hover { border-color: rgba(201,168,76,0.4); }
+  .img-slot img {
+    width: 100%; height: 100%; object-fit: cover;
+    display: block;
+  }
+  .img-slot .slot-label {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    padding: 6px 8px;
+    background: linear-gradient(transparent, rgba(26,26,24,0.9));
+    font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase;
+    font-family: 'Montserrat', sans-serif;
+    color: rgba(245,240,232,0.6);
+  }
+  .img-slot .slot-remove {
+    position: absolute; top: 6px; right: 6px;
+    width: 18px; height: 18px;
+    background: rgba(26,26,24,0.8);
+    border: none; color: var(--gold);
+    font-size: 10px; display: flex;
+    align-items: center; justify-content: center;
+    cursor: none; opacity: 0;
+    transition: opacity 0.2s;
+    border-radius: 1px;
+  }
+  .img-slot:hover .slot-remove { opacity: 1; }
+
+  .place-btn {
+    font-family: 'Montserrat', sans-serif; font-weight: 200;
+    font-size: 10px; letter-spacing: 0.4em; text-transform: uppercase;
+    color: var(--charcoal); background: var(--gold);
+    border: none; padding: 14px 20px;
+    width: 100%; cursor: none;
+    transition: all 0.3s ease;
+    margin-bottom: 10px;
+  }
+  .place-btn:hover { background: #d4b060; }
+  .place-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .panel-note {
+    font-size: 10px; letter-spacing: 0.1em;
+    font-family: 'Montserrat', sans-serif; font-weight: 200;
+    color: rgba(245,240,232,0.3); line-height: 1.8;
+  }
+
+  /* Panel toggle button */
+  #panel-toggle {
+    position: fixed; top: 32px; right: 32px; z-index: 160;
+    font-family: 'Montserrat', sans-serif; font-weight: 200;
+    font-size: 9px; letter-spacing: 0.4em; text-transform: uppercase;
+    color: var(--cream);
+    background: rgba(26,26,24,0.7);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(201,168,76,0.2);
+    padding: 12px 20px;
+    cursor: none; transition: all 0.3s ease;
+  }
+  #panel-toggle:hover { border-color: var(--gold); color: var(--gold); }
+
+  /* Compass */
+  #compass {
+    position: fixed; top: 32px; left: 32px; z-index: 100;
+    width: 48px; height: 48px;
+    border: 1px solid rgba(201,168,76,0.2);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Montserrat', sans-serif; font-size: 9px;
+    color: var(--gold); letter-spacing: 0.1em;
+    background: rgba(26,26,24,0.7);
+    backdrop-filter: blur(12px);
+    transition: opacity 1s;
+  }
+  #compass-needle {
+    width: 1px; height: 16px;
+    background: linear-gradient(var(--gold) 50%, rgba(245,240,232,0.3) 50%);
+    transition: transform 0.1s linear;
+    transform-origin: center center;
+  }
+
+  /* Crosshair */
+  #crosshair {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none; z-index: 100;
+    opacity: 0; transition: opacity 0.5s;
+  }
+  #crosshair.visible { opacity: 1; }
+  .ch-h, .ch-v {
+    position: absolute; background: rgba(201,168,76,0.6);
+  }
+  .ch-h { width: 16px; height: 1px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  .ch-v { width: 1px; height: 16px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+
+  /* Notification */
+  #notif {
+    position: fixed; top: 32px; left: 50%; transform: translateX(-50%);
+    z-index: 300;
+    font-family: 'Montserrat', sans-serif; font-size: 9px;
+    letter-spacing: 0.3em; text-transform: uppercase;
+    color: var(--gold);
+    background: rgba(26,26,24,0.9);
+    border: 1px solid rgba(201,168,76,0.3);
+    padding: 10px 24px;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+  #notif.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="cursor"></div>
+<div id="crosshair"><div class="ch-h"></div><div class="ch-v"></div></div>
+<div id="canvas-container"></div>
+
+<!-- Title Screen -->
+<div id="title-screen">
+  <div class="title-ornament">— The Silent Library —</div>
+  <div class="title-main">Bibliothèque</div>
+  <div class="title-sub">A Minimal Sanctuary of Knowledge</div>
+  <div class="title-line"></div>
+  <button id="enter-btn">Enter the Library</button>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-item"><span class="hud-key">W</span> Forward</div>
+  <div class="hud-item"><span class="hud-key">S</span> Back</div>
+  <div class="hud-item"><span class="hud-key">A</span><span class="hud-key">D</span> Strafe</div>
+  <div class="hud-item"><span class="hud-key">↑↓</span> Look</div>
+  <div class="hud-item"><span class="hud-key">E</span> Upload Panel</div>
+  <div class="hud-item"><span class="hud-key">P</span> Place Image</div>
+</div>
+
+<div id="compass"><div id="compass-needle"></div></div>
+<div id="notif"></div>
+
+<!-- Panel Toggle -->
+<button id="panel-toggle" onclick="togglePanel()">☰ Curate</button>
+
+<!-- Upload Panel -->
+<div id="upload-panel">
+  <div class="panel-header">— Image Curation —</div>
+  <div class="panel-title">Hang Your Works</div>
+  <div class="panel-divider"></div>
+
+  <div class="panel-label">Upload Artwork</div>
+  <div id="drop-zone">
+    <input type="file" id="file-input" accept="image/*" multiple onchange="handleFiles(this.files)">
+    <span class="drop-icon">⬚</span>
+    <div class="drop-text">Drop images here</div>
+    <div class="drop-hint">or click to browse</div>
+  </div>
+
+  <div class="panel-label">Your Collection (<span id="img-count">0</span>/6)</div>
+  <div id="image-slots"></div>
+
+  <button class="place-btn" id="place-btn" onclick="placeImageOnWall()" disabled>
+    P — Place on Wall
+  </button>
+  <button class="place-btn" style="background:transparent;border:1px solid rgba(201,168,76,0.3);color:var(--cream);margin-bottom:24px;" onclick="clearAllImages()">
+    Clear All
+  </button>
+
+  <div class="panel-note">
+    Walk up to a wall and press <strong style="color:var(--gold)">P</strong> to hang the selected artwork. Up to 6 artworks may be placed throughout the library.
+  </div>
+</div>
+
+<!-- Three.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+const state = {
+  images: [],           // {url, name, texture, slotEl}
+  selectedIdx: 0,
+  placedFrames: [],     // Three.js meshes placed on walls
+  panelOpen: false,
+  entered: false,
+  keys: {},
+  yaw: 0, pitch: 0,
+  moveSpeed: 0.035,
+};
+
+// ─── Three.js Setup ──────────────────────────────────────────────────────────
+const container = document.getElementById('canvas-container');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.85;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e0d0b);
+scene.fog = new THREE.Fog(0x0e0d0b, 18, 40);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.05, 100);
+camera.position.set(0, 1.65, 4);
+
+// ─── Canvas Texture Generators ───────────────────────────────────────────────
+
+function makeWoodTexture(w=512, h=512) {
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#2a1f14'; ctx.fillRect(0,0,w,h);
+  for(let i=0;i<120;i++){
+    const x = Math.random()*w;
+    const grad = ctx.createLinearGradient(x,0,x+Math.random()*6-3,h);
+    const a = (0.03+Math.random()*0.08).toFixed(2);
+    grad.addColorStop(0,`rgba(60,35,15,${a})`);
+    grad.addColorStop(0.5,`rgba(80,50,20,${a})`);
+    grad.addColorStop(1,`rgba(40,25,10,${a})`);
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 0.5+Math.random()*2.5;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x+Math.random()*8-4,h);
+    ctx.stroke();
+  }
+  // subtle sheen
+  const sheen = ctx.createLinearGradient(0,0,w,0);
+  sheen.addColorStop(0,'rgba(255,220,140,0)');
+  sheen.addColorStop(0.4,'rgba(255,220,140,0.06)');
+  sheen.addColorStop(1,'rgba(255,220,140,0)');
+  ctx.fillStyle=sheen; ctx.fillRect(0,0,w,h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeMarbleTexture(w=512,h=512) {
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle='#e8e0d4'; ctx.fillRect(0,0,w,h);
+  for(let i=0;i<60;i++){
+    const x0=Math.random()*w, y0=Math.random()*h;
+    const x1=x0+Math.random()*200-100, y1=y0+Math.random()*200-100;
+    const grad = ctx.createLinearGradient(x0,y0,x1,y1);
+    const a=(0.04+Math.random()*0.1).toFixed(2);
+    grad.addColorStop(0,`rgba(180,170,155,${a})`);
+    grad.addColorStop(1,`rgba(220,210,195,0)`);
+    ctx.strokeStyle=grad; ctx.lineWidth=0.5+Math.random()*1.5;
+    ctx.beginPath();
+    ctx.moveTo(x0,y0);
+    const cx=x0+(x1-x0)*0.5+Math.random()*60-30;
+    const cy=y0+(y1-y0)*0.5+Math.random()*60-30;
+    ctx.quadraticCurveTo(cx,cy,x1,y1);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeWallTexture(w=512,h=512) {
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle='#1c1b19'; ctx.fillRect(0,0,w,h);
+  // subtle linen weave
+  for(let y=0;y<h;y+=2){
+    for(let x=0;x<w;x+=2){
+      const v=Math.random()*8-4;
+      ctx.fillStyle=`rgba(${40+v},${38+v},${34+v},0.4)`;
+      ctx.fillRect(x,y,2,2);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeCeilingTexture(w=512,h=512) {
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle='#151412'; ctx.fillRect(0,0,w,h);
+  // coffered grid
+  const cell=64;
+  ctx.strokeStyle='rgba(201,168,76,0.12)'; ctx.lineWidth=1.5;
+  for(let x=0;x<w;x+=cell){ ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke(); }
+  for(let y=0;y<h;y+=cell){ ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke(); }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeFloorTexture(w=512,h=512) {
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle='#1e1a14'; ctx.fillRect(0,0,w,h);
+  const tile=128;
+  for(let y=0;y<h/tile;y++){
+    for(let x=0;x<w/tile;x++){
+      const ox=x*tile, oy=y*tile;
+      const col=(x+y)%2===0?'rgba(35,30,22,1)':'rgba(28,24,17,1)';
+      ctx.fillStyle=col; ctx.fillRect(ox,oy,tile,tile);
+      // grout
+      ctx.strokeStyle='rgba(12,10,8,0.8)'; ctx.lineWidth=2;
+      ctx.strokeRect(ox+1,oy+1,tile-2,tile-2);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeBookTexture(color1, color2, w=64, h=128) {
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0,0,w,0);
+  grad.addColorStop(0, color1);
+  grad.addColorStop(0.7, color2);
+  grad.addColorStop(1, color1);
+  ctx.fillStyle=grad; ctx.fillRect(0,0,w,h);
+  // spine lines
+  ctx.strokeStyle='rgba(0,0,0,0.3)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(4,0); ctx.lineTo(4,h); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w-4,0); ctx.lineTo(w-4,h); ctx.stroke();
+  // gold band
+  ctx.fillStyle='rgba(201,168,76,0.4)';
+  ctx.fillRect(0, h*0.3, w, 2);
+  ctx.fillRect(0, h*0.35, w, 2);
+  return new THREE.CanvasTexture(c);
+}
+
+function makeFrameTexture(w=64,h=64) {
+  const c = document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0,0,w,h);
+  grad.addColorStop(0,'#c9a84c');
+  grad.addColorStop(0.5,'#e8c870');
+  grad.addColorStop(1,'#a07830');
+  ctx.fillStyle=grad; ctx.fillRect(0,0,w,h);
+  return new THREE.CanvasTexture(c);
+}
+
+// ─── Textures ─────────────────────────────────────────────────────────────────
+const woodTex = makeWoodTexture();
+woodTex.repeat.set(4,1);
+const marbleTex = makeMarbleTexture();
+marbleTex.repeat.set(2,1);
+const wallTex = makeWallTexture();
+wallTex.repeat.set(6,3);
+const ceilTex = makeCeilingTexture();
+ceilTex.repeat.set(4,4);
+const floorTex = makeFloorTexture();
+floorTex.repeat.set(4,4);
+
+// ─── Materials ───────────────────────────────────────────────────────────────
+const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.9, metalness: 0 });
+const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.3, metalness: 0.05 });
+const ceilMat = new THREE.MeshStandardMaterial({ map: ceilTex, roughness: 1 });
+const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.7, metalness: 0.05 });
+const marbleMat = new THREE.MeshStandardMaterial({ map: marbleTex, roughness: 0.2, metalness: 0.1 });
+const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9a84c, roughness: 0.3, metalness: 0.8 });
+const frameMat = new THREE.MeshStandardMaterial({ map: makeFrameTexture(), roughness: 0.3, metalness: 0.8 });
+
+// ─── Room ────────────────────────────────────────────────────────────────────
+const RW=16, RH=4.5, RL=20;
+
+// Floor
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW,RL), floorMat);
+floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+
+// Ceiling
+const ceil = new THREE.Mesh(new THREE.PlaneGeometry(RW,RL), ceilMat);
+ceil.rotation.x=Math.PI/2; ceil.position.y=RH; scene.add(ceil);
+
+// Walls
+function makeWall(w,h,x,y,z,ry,mat) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), mat);
+  m.position.set(x,y,z); m.rotation.y=ry;
+  m.receiveShadow=true; scene.add(m); return m;
+}
+makeWall(RW,RH, 0,RH/2,-RL/2, 0, wallMat);        // front
+makeWall(RW,RH, 0,RH/2, RL/2, Math.PI, wallMat);   // back
+makeWall(RL,RH,-RW/2,RH/2,0, Math.PI/2, wallMat);  // left
+makeWall(RL,RH, RW/2,RH/2,0,-Math.PI/2, wallMat);  // right
+
+// Baseboard
+function makeBoard(w,h,d,x,y,z,ry) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), woodMat);
+  m.position.set(x,y,z); m.rotation.y=ry; scene.add(m);
+}
+makeBoard(RW,0.2,0.08, 0,0.1,-RL/2+0.04, 0);
+makeBoard(RW,0.2,0.08, 0,0.1, RL/2-0.04, Math.PI);
+makeBoard(RL,0.2,0.08,-RW/2+0.04,0.1,0, Math.PI/2);
+makeBoard(RL,0.2,0.08, RW/2-0.04,0.1,0,-Math.PI/2);
+
+// Crown molding (gold strip)
+function makeMolding(w,x,y,z,ry) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,0.08,0.1), goldMat);
+  m.position.set(x,y,z); m.rotation.y=ry; scene.add(m);
+}
+makeMolding(RW, 0,RH-0.04,-RL/2+0.05, 0);
+makeMolding(RW, 0,RH-0.04, RL/2-0.05, Math.PI);
+makeMolding(RL,-RW/2+0.05,RH-0.04,0, Math.PI/2);
+makeMolding(RL, RW/2-0.05,RH-0.04,0,-Math.PI/2);
+
+// ─── Bookshelves ─────────────────────────────────────────────────────────────
+const bookColors = [
+  ['#2c3e50','#34495e'],['#7f4729','#a0522d'],['#1a3a2a','#2e6b4f'],
+  ['#3d2b1f','#6b4c33'],['#1c2340','#2d3a6b'],['#4a1942','#7b2d78'],
+  ['#2d4a1e','#4a7a30'],['#3a2000','#6b3a00'],['#1e3a3a','#2d6b6b'],
+];
+
+function makeBookshelf(x,z,ry) {
+  const sw=3.2, sd=0.35, shelves=4, shH=3.6;
+  const group = new THREE.Group();
+  group.position.set(x,0,z); group.rotation.y=ry;
+
+  // Back panel
+  const back = new THREE.Mesh(new THREE.BoxGeometry(sw,shH,0.04), woodMat);
+  back.position.set(0,shH/2,-sd/2+0.02); group.add(back);
+
+  // Sides
+  [-(sw/2-0.05), sw/2-0.05].forEach(sx=>{
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.1,shH,sd), woodMat);
+    side.position.set(sx,shH/2,0); group.add(side);
+  });
+
+  // Shelf boards
+  for(let i=0;i<=shelves;i++){
+    const sy = i*(shH/shelves);
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(sw,0.06,sd+0.06), woodMat);
+    shelf.position.set(0,sy,0); group.add(shelf);
+    shelf.castShadow=true;
+  }
+
+  // Books
+  for(let s=0;s<shelves;s++){
+    const sy = s*(shH/shelves)+0.08;
+    let bx = -sw/2+0.15;
+    while(bx < sw/2-0.1) {
+      const bw = 0.05+Math.random()*0.07;
+      const bh = (shH/shelves)*0.6 + Math.random()*(shH/shelves)*0.25;
+      const ci = Math.floor(Math.random()*bookColors.length);
+      const btex = makeBookTexture(bookColors[ci][0], bookColors[ci][1], 32, 128);
+      const bmat = new THREE.MeshStandardMaterial({map:btex,roughness:0.8});
+      const book = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, sd*0.75), bmat);
+      book.position.set(bx+bw/2, sy+bh/2, 0);
+      book.rotation.y = (Math.random()-0.5)*0.08;
+      group.add(book); book.castShadow=true;
+      bx += bw + 0.005+Math.random()*0.015;
+    }
+  }
+
+  // Top panel
+  const top = new THREE.Mesh(new THREE.BoxGeometry(sw+0.1,0.08,sd+0.1), woodMat);
+  top.position.set(0,shH+0.04,0); group.add(top);
+
+  group.castShadow=true;
+  scene.add(group);
+  return group;
+}
+
+// Place shelves along walls
+makeBookshelf(-4.5,-RL/2+0.22,0);
+makeBookshelf(0,-RL/2+0.22,0);
+makeBookshelf(4.5,-RL/2+0.22,0);
+makeBookshelf(-4.5,RL/2-0.22,Math.PI);
+makeBookshelf(0,RL/2-0.22,Math.PI);
+makeBookshelf(4.5,RL/2-0.22,Math.PI);
+makeBookshelf(-RW/2+0.22,-3,Math.PI/2);
+makeBookshelf(-RW/2+0.22,3,Math.PI/2);
+makeBookshelf(RW/2-0.22,-3,-Math.PI/2);
+makeBookshelf(RW/2-0.22,3,-Math.PI/2);
+
+// ─── Reading Tables ───────────────────────────────────────────────────────────
+function makeTable(x,z) {
+  const group=new THREE.Group(); group.position.set(x,0,z);
+  // Top
+  const top=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.06,1.1),marbleMat);
+  top.position.y=0.76; group.add(top); top.castShadow=true; top.receiveShadow=true;
+  // Legs
+  [[-1.1,-0.5],[1.1,-0.5],[-1.1,0.5],[1.1,0.5]].forEach(([lx,lz])=>{
+    const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.73,8),woodMat);
+    leg.position.set(lx,0.365,lz); group.add(leg); leg.castShadow=true;
+  });
+  // Gold edge strip
+  const edge=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.02,1.1),goldMat);
+  edge.position.y=0.73; group.add(edge);
+  scene.add(group);
+}
+makeTable(-2,0); makeTable(2,0);
+makeTable(-2,-7); makeTable(2,-7);
+makeTable(-2,7); makeTable(2,7);
+
+// ─── Chairs ──────────────────────────────────────────────────────────────────
+function makeChair(x,z,ry) {
+  const group=new THREE.Group(); group.position.set(x,0,z); group.rotation.y=ry;
+  const seatMat=new THREE.MeshStandardMaterial({color:0x1a1208,roughness:0.9});
+  const seat=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.05,0.5),seatMat);
+  seat.position.y=0.46; group.add(seat);
+  const back=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.55,0.04),seatMat);
+  back.position.set(0,0.77,-0.23); group.add(back);
+  [[-0.22,-0.2],[0.22,-0.2],[-0.22,0.2],[0.22,0.2]].forEach(([lx,lz])=>{
+    const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,0.46,6),woodMat);
+    leg.position.set(lx,0.23,lz); group.add(leg);
+  });
+  scene.add(group);
+}
+[-3.2,3.2].forEach(x=>makeChair(x,0.6,0));
+[-3.2,3.2].forEach(x=>makeChair(x,-0.6,Math.PI));
+[-3.2,3.2].forEach(x=>makeChair(x,-6.4,0));
+[-3.2,3.2].forEach(x=>makeChair(x,-7.6,Math.PI));
+[-3.2,3.2].forEach(x=>makeChair(x,6.4,0));
+[-3.2,3.2].forEach(x=>makeChair(x,7.6,Math.PI));
+
+// ─── Pendant Lamps ───────────────────────────────────────────────────────────
+const lampPositions=[[0,0],[0,-7],[0,7],[-5,0],[5,0]];
+lampPositions.forEach(([lx,lz])=>{
+  // Shade
+  const shade=new THREE.Mesh(
+    new THREE.ConeGeometry(0.3,0.4,16,1,true),
+    new THREE.MeshStandardMaterial({color:0x1a1612,side:THREE.DoubleSide,roughness:0.9})
+  );
+  shade.position.set(lx,RH-0.4,lz); scene.add(shade);
+  // Rod
+  const rod=new THREE.Mesh(new THREE.CylinderGeometry(0.008,0.008,0.5,6),goldMat);
+  rod.position.set(lx,RH-0.25,lz); scene.add(rod);
+  // Warm point light
+  const pt=new THREE.PointLight(0xfff3d0,1.2,6);
+  pt.position.set(lx,RH-0.6,lz);
+  pt.castShadow=true;
+  pt.shadow.mapSize.width=512; pt.shadow.mapSize.height=512;
+  scene.add(pt);
+  // Glow disc
+  const glow=new THREE.Mesh(
+    new THREE.CircleGeometry(0.2,16),
+    new THREE.MeshBasicMaterial({color:0xffe8a0,transparent:true,opacity:0.6,side:THREE.DoubleSide})
+  );
+  glow.rotation.x=Math.PI/2; glow.position.set(lx,RH-0.62,lz);
+  scene.add(glow);
+});
+
+// Ambient
+const ambient=new THREE.AmbientLight(0x251e14,0.4); scene.add(ambient);
+const hemi=new THREE.HemisphereLight(0x2a2018,0x0e0d0b,0.3); scene.add(hemi);
+
+// ─── Decorative empty frames on walls (pre-placed, to show where to hang) ───
+const framePositions=[
+  {pos:new THREE.Vector3(-5,2.0,-RL/2+0.12), ry:0, w:1.2, h:0.9},
+  {pos:new THREE.Vector3(0,2.0,-RL/2+0.12),  ry:0, w:1.4, h:1.0},
+  {pos:new THREE.Vector3(5,2.0,-RL/2+0.12),  ry:0, w:1.2, h:0.9},
+  {pos:new THREE.Vector3(-5,2.0, RL/2-0.12), ry:Math.PI, w:1.2, h:0.9},
+  {pos:new THREE.Vector3(0,2.0, RL/2-0.12),  ry:Math.PI, w:1.4, h:1.0},
+  {pos:new THREE.Vector3(5,2.0, RL/2-0.12),  ry:Math.PI, w:1.2, h:0.9},
+];
+framePositions.forEach((fp,i)=>{
+  fp.index=i; fp.filled=false;
+  const fw=fp.w, fh=fp.h, fd=0.04;
+  const frameGroup=new THREE.Group();
+  frameGroup.position.copy(fp.pos);
+  frameGroup.rotation.y=fp.ry;
+  // Dark backing
+  const back=new THREE.Mesh(new THREE.PlaneGeometry(fw-0.12,fh-0.12),
+    new THREE.MeshStandardMaterial({color:0x050403,roughness:1}));
+  back.position.z=0.01; frameGroup.add(back);
+  // Frame border pieces
+  [[fw,fd,fh,0,0,0,Math.PI/2]].forEach(()=>{}); // skip, use box approach
+  const bw=0.06;
+  // top, bottom, left, right
+  [[fw+bw*2,bw,fd, 0,fh/2,0],[fw+bw*2,bw,fd, 0,-fh/2,0],
+   [bw,fh,fd,-fw/2,0,0],[bw,fh,fd, fw/2,0,0]].forEach(([bx,by,bz,px,py,pz])=>{
+    const b=new THREE.Mesh(new THREE.BoxGeometry(bx,by,bz),frameMat);
+    b.position.set(px,py,pz); frameGroup.add(b);
+  });
+  fp.group=frameGroup;
+  fp.canvasBack=back;
+  scene.add(frameGroup);
+});
+
+// ─── Rug ──────────────────────────────────────────────────────────────────────
+const rugCanvas=document.createElement('canvas'); rugCanvas.width=512; rugCanvas.height=512;
+const rc=rugCanvas.getContext('2d');
+rc.fillStyle='#1a1208'; rc.fillRect(0,0,512,512);
+// Border
+rc.strokeStyle='rgba(201,168,76,0.5)'; rc.lineWidth=8;
+rc.strokeRect(24,24,464,464);
+rc.strokeStyle='rgba(201,168,76,0.2)'; rc.lineWidth=3;
+rc.strokeRect(36,36,440,440);
+// Center motif
+rc.strokeStyle='rgba(201,168,76,0.3)'; rc.lineWidth=2;
+for(let r=40;r<200;r+=30){
+  rc.beginPath(); rc.arc(256,256,r,0,Math.PI*2); rc.stroke();
+}
+// Diagonal lines
+rc.lineWidth=1;
+for(let i=-5;i<6;i++){
+  rc.beginPath(); rc.moveTo(256+i*40,56); rc.lineTo(456,256+i*40); rc.stroke();
+  rc.beginPath(); rc.moveTo(56,256+i*40); rc.lineTo(256+i*40,456); rc.stroke();
+}
+const rugTex=new THREE.CanvasTexture(rugCanvas);
+const rug=new THREE.Mesh(new THREE.PlaneGeometry(7,5),
+  new THREE.MeshStandardMaterial({map:rugTex,roughness:0.95,transparent:true,opacity:0.85}));
+rug.rotation.x=-Math.PI/2; rug.position.y=0.001; scene.add(rug);
+
+// ─── Frame Wall Markers (visible spots for images) ────────────────────────────
+// (already added via framePositions)
+
+// ─── Lighting accent: window slit glow ───────────────────────────────────────
+const winLight=new THREE.RectAreaLight(0xfff8e0,0.4,3,2);
+winLight.position.set(0,2.8,-RL/2); winLight.rotation.y=0;
+scene.add(winLight);
+
+// ─── Controls ────────────────────────────────────────────────────────────────
+document.addEventListener('keydown',e=>{ state.keys[e.code]=true; });
+document.addEventListener('keyup',e=>{ state.keys[e.code]=false; });
+document.addEventListener('keypress',e=>{
+  if(e.code==='KeyE') togglePanel();
+  if(e.code==='KeyP') placeImageOnWall();
+});
+
+// Mouse look
+let isPointerLocked=false;
+renderer.domElement.addEventListener('click',()=>{
+  if(state.entered && !state.panelOpen) renderer.domElement.requestPointerLock();
+});
+document.addEventListener('pointerlockchange',()=>{
+  isPointerLocked=document.pointerLockElement===renderer.domElement;
+  document.getElementById('crosshair').classList.toggle('visible',isPointerLocked);
+});
+document.addEventListener('mousemove',e=>{
+  if(!isPointerLocked) return;
+  state.yaw -= e.movementX*0.002;
+  state.pitch = Math.max(-0.8, Math.min(0.8, state.pitch - e.movementY*0.002));
+});
+
+// Arrow keys look
+function handleArrowLook() {
+  if(state.keys['ArrowLeft'])  state.yaw += 0.025;
+  if(state.keys['ArrowRight']) state.yaw -= 0.025;
+  if(state.keys['ArrowUp'])    state.pitch = Math.min(0.8, state.pitch+0.02);
+  if(state.keys['ArrowDown'])  state.pitch = Math.max(-0.8, state.pitch-0.02);
+}
+
+// Cursor
+const cursorEl=document.getElementById('cursor');
+document.addEventListener('mousemove',e=>{
+  if(isPointerLocked) return;
+  cursorEl.style.left=e.clientX+'px'; cursorEl.style.top=e.clientY+'px';
+});
+
+// ─── Collision ───────────────────────────────────────────────────────────────
+function clampPosition(pos) {
+  const margin=0.5;
+  pos.x=Math.max(-RW/2+margin, Math.min(RW/2-margin, pos.x));
+  pos.z=Math.max(-RL/2+margin, Math.min(RL/2-margin, pos.z));
+  pos.y=1.65; // fixed eye height
+  // Avoid shelves (approx)
+  const shelfZones=[
+    {x:-4.5,z:-RL/2+0.8,hw:1.8,hd:0.8},
+    {x:0,   z:-RL/2+0.8,hw:1.8,hd:0.8},
+    {x:4.5, z:-RL/2+0.8,hw:1.8,hd:0.8},
+    {x:-4.5,z: RL/2-0.8,hw:1.8,hd:0.8},
+    {x:0,   z: RL/2-0.8,hw:1.8,hd:0.8},
+    {x:4.5, z: RL/2-0.8,hw:1.8,hd:0.8},
+    {x:-RW/2+0.8,z:-3,hw:0.8,hd:1.8},
+    {x:-RW/2+0.8,z: 3,hw:0.8,hd:1.8},
+    {x: RW/2-0.8,z:-3,hw:0.8,hd:1.8},
+    {x: RW/2-0.8,z: 3,hw:0.8,hd:1.8},
+  ];
+  shelfZones.forEach(sz=>{
+    if(Math.abs(pos.x-sz.x)<sz.hw+margin && Math.abs(pos.z-sz.z)<sz.hd+margin) {
+      const dx=pos.x-sz.x, dz=pos.z-sz.z;
+      if(Math.abs(dx/(sz.hw+margin)) > Math.abs(dz/(sz.hd+margin)))
+        pos.x=sz.x+(dx>0?1:-1)*(sz.hw+margin);
+      else pos.z=sz.z+(dz>0?1:-1)*(sz.hd+margin);
+    }
+  });
+}
+
+// ─── Image upload & placement ─────────────────────────────────────────────────
+function handleFiles(files) {
+  if(state.images.length>=6){ showNotif('Collection is full (6/6)'); return; }
+  Array.from(files).slice(0,6-state.images.length).forEach(file=>{
+    const url=URL.createObjectURL(file);
+    const img=new Image(); img.src=url;
+    img.onload=()=>{
+      const tex=new THREE.Texture(img);
+      tex.needsUpdate=true;
+      const entry={url,name:file.name,texture:tex};
+      state.images.push(entry);
+      renderSlots();
+      showNotif('Image added to collection');
+    };
+  });
+}
+
+function renderSlots() {
+  const container=document.getElementById('image-slots');
+  container.innerHTML='';
+  document.getElementById('img-count').textContent=state.images.length;
+  state.images.forEach((img,i)=>{
+    const slot=document.createElement('div');
+    slot.className='img-slot'+(i===state.selectedIdx?' selected':'');
+    slot.style.outline=i===state.selectedIdx?'1px solid #c9a84c':'';
+    slot.innerHTML=`
+      <img src="${img.url}" alt="${img.name}">
+      <div class="slot-label">${img.name.substring(0,12)}</div>
+      <button class="slot-remove" onclick="removeImage(${i})">✕</button>
+    `;
+    slot.addEventListener('click',()=>{ state.selectedIdx=i; renderSlots(); });
+    container.appendChild(slot);
+  });
+  document.getElementById('place-btn').disabled=state.images.length===0;
+}
+
+function removeImage(i) {
+  state.images.splice(i,1);
+  state.selectedIdx=Math.min(state.selectedIdx,state.images.length-1);
+  renderSlots();
+}
+
+function clearAllImages() {
+  state.images=[];
+  state.selectedIdx=0;
+  renderSlots();
+}
+
+function placeImageOnWall() {
+  if(state.images.length===0){ showNotif('No images in collection'); return; }
+  const img=state.images[state.selectedIdx];
+  // Find nearest empty frame
+  let nearest=null, nearDist=99;
+  framePositions.forEach(fp=>{
+    if(fp.filled) return;
+    const d=camera.position.distanceTo(fp.pos);
+    if(d<nearDist){ nearDist=d; nearest=fp; }
+  });
+  if(!nearest || nearDist>6){ showNotif('Move closer to a wall frame'); return; }
+  // Apply texture to backing plane
+  nearest.canvasBack.material=new THREE.MeshStandardMaterial({
+    map:img.texture, roughness:0.8
+  });
+  nearest.filled=true;
+  showNotif(`"${img.name.substring(0,16)}" placed on wall`);
+}
+
+function showNotif(msg) {
+  const el=document.getElementById('notif');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(el._t);
+  el._t=setTimeout(()=>el.classList.remove('show'),2800);
+}
+
+// ─── Panel ────────────────────────────────────────────────────────────────────
+function togglePanel() {
+  state.panelOpen=!state.panelOpen;
+  document.getElementById('upload-panel').classList.toggle('open',state.panelOpen);
+  document.getElementById('panel-toggle').textContent=state.panelOpen?'✕ Close':'☰ Curate';
+  if(state.panelOpen && isPointerLocked) document.exitPointerLock();
+}
+window.togglePanel=togglePanel;
+window.placeImageOnWall=placeImageOnWall;
+window.handleFiles=handleFiles;
+window.removeImage=removeImage;
+window.clearAllImages=clearAllImages;
+
+// Drag & drop
+const dz=document.getElementById('drop-zone');
+dz.addEventListener('dragover',e=>{ e.preventDefault(); dz.classList.add('dragover'); });
+dz.addEventListener('dragleave',()=>dz.classList.remove('dragover'));
+dz.addEventListener('drop',e=>{ e.preventDefault(); dz.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+
+// ─── Enter ────────────────────────────────────────────────────────────────────
+document.getElementById('enter-btn').addEventListener('click',()=>{
+  state.entered=true;
+  document.getElementById('title-screen').classList.add('fade-out');
+  setTimeout(()=>document.getElementById('title-screen').remove(),1400);
+  showNotif('Click the scene to look around');
+});
+
+// ─── Compass ──────────────────────────────────────────────────────────────────
+function updateCompass() {
+  document.getElementById('compass-needle').style.transform=`rotate(${state.yaw*(180/Math.PI)}deg)`;
+}
+
+// ─── Animate ─────────────────────────────────────────────────────────────────
+const clock=new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  if(!state.entered){ renderer.render(scene,camera); return; }
+
+  const dt=clock.getDelta();
+  handleArrowLook();
+
+  // Camera orientation
+  const euler=new THREE.Euler(state.pitch, state.yaw, 0,'YXZ');
+  camera.quaternion.setFromEuler(euler);
+
+  // Movement
+  const dir=new THREE.Vector3();
+  const fwd=new THREE.Vector3(-Math.sin(state.yaw),0,-Math.cos(state.yaw));
+  const right=new THREE.Vector3(Math.cos(state.yaw),0,-Math.sin(state.yaw));
+  if(state.keys['KeyW']||state.keys['ArrowUp']&&!isPointerLocked) dir.add(fwd);
+  if(state.keys['KeyS']||state.keys['ArrowDown']&&!isPointerLocked) dir.sub(fwd);
+  if(state.keys['KeyA']) dir.sub(right);
+  if(state.keys['KeyD']) dir.add(right);
+  if(state.keys['KeyW']||state.keys['KeyS']) {}// included above
+
+  if(dir.length()>0) {
+    dir.normalize().multiplyScalar(state.moveSpeed);
+    camera.position.add(dir);
+    clampPosition(camera.position);
+  }
+
+  // Subtle lamp flicker
+  scene.children.forEach(c=>{
+    if(c.isPointLight) c.intensity=1.2+Math.sin(Date.now()*0.003+c.position.x)*0.05;
+  });
+
+  updateCompass();
+  renderer.render(scene,camera);
+}
+
+// ─── Resize ───────────────────────────────────────────────────────────────────
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>
